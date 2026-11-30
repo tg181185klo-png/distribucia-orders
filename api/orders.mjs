@@ -258,6 +258,13 @@ export default async function handler(req, res) {
         res.status(200).json({ ok: true, stores: storeDirectory(stored.orders) });
         return;
       }
+      if (String(query.consignments || '') === '1') {
+        const orders = activeOrders(stored.orders).filter(
+          (sale) => sale.consignment && !sale.consignmentSettled
+        );
+        res.status(200).json({ ok: true, count: orders.length, orders });
+        return;
+      }
       if (String(query.alerts || '') === '1') {
         const today = tbilisiDay();
         const alerts = activeOrders(stored.orders)

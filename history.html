@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>დღის ანგარიშები — დისტრიბუცია</title>
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=20261130a" />
   </head>
   <body>
     <div class="page-shell">
@@ -19,6 +19,12 @@
           </div>
         </div>
       </header>
+
+      <section id="consignmentBoard" class="panel consignment-board">
+        <h2>კონსიგნაცია</h2>
+        <p class="consignment-board-note">აქ ჩანს ყველა ღია კონსიგნაცია, ძველიც. მიუთითე საბოლოო თარიღი და რამდენი ცალი გაისტუმრა. ნაწილის შემდეგ დარჩენილი რჩება, ვადის გასვლის შემდეგ კი წითლდება.</p>
+        <div id="consignmentList"></div>
+      </section>
 
       <main>
         <section class="panel history-panel">
@@ -76,6 +82,6 @@
     </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js"></script>
-    <script type="module" src="./modules/history.js?v=20261126a"></script>
+    <script type="module" src="./modules/history.js?v=20261130a"></script>
   </body>
 </html>

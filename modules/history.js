@@ -1,4 +1,5 @@
-import { deleteSale, loadSales } from './storage.js?v=20261124b';
+import { addSale, deleteSale, loadConsignments, loadSales } from './storage.js?v=20261130a';
+import { isOpenConsignment, openUnits, orderOpenAmount, orderOpenUnits, settleQuantity } from './consignment.js?v=20261130a';
 import { formatDate, getDailyReport, getLocalDateString, toCurrency } from './orderutils.js';
 import { ensurePdfFonts, PDF_FONT, preloadPdfFonts } from './pdffonts.js';
 import { verifyAdminDeleteCode } from './passwordprompt.js';
@@ -19,7 +20,8 @@ const elements = {
   exportPdfBtn: document.querySelector('#exportHistoryPdfBtn'),
   periodFromDate: document.querySelector('#periodFromDate'),
   periodToDate: document.querySelector('#periodToDate'),
-  exportPeriodBtn: document.querySelector('#exportPeriodBtn')
+  exportPeriodBtn: document.querySelector('#exportPeriodBtn'),
+  consignmentList: document.querySelector('#consignmentList')
 };
 
 let catalogOrderIndex = null;
@@ -588,6 +590,110 @@ async function loadFilteredSales() {
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+let consignmentSales = [];
+
+function renderConsignmentBoard(sales) {
+  const list = elements.consignmentList;
+  if (!list) return;
+  const today = getLocalDateString();
+  const open = (sales || []).filter(isOpenConsignment).sort((a, b) => {
+    const aOver = a.consignmentDue && a.consignmentDue < today ? 0 : 1;
+    const bOver = b.consignmentDue && b.consignmentDue < today ? 0 : 1;
+    if (aOver !== bOver) return aOver - bOver;
+    const aDue = a.consignmentDue || '9999-99-99';
+    const bDue = b.consignmentDue || '9999-99-99';
+    if (aDue !== bDue) return aDue.localeCompare(bDue);
+    return String(b.saleDate || '').localeCompare(String(a.saleDate || ''));
+  });
+
+  if (!open.length) {
+    list.innerHTML = '<p class="empty-state">ღია კონსიგნაცია არ არის.</p>';
+    return;
+  }
+
+  list.innerHTML = open
+    .map((sale) => {
+      const units = orderOpenUnits(sale);
+      const overdue = Boolean(sale.consignmentDue && sale.consignmentDue < today);
+      const lines = (sale.items || [])
+        .map((item) => {
+          const left = openUnits(item);
+          if (left <= 0) return '';
+          return `<li>${escapeHtml(item.code ? `${item.code} — ` : '')}${escapeHtml(item.name || '')} — დარჩა ${left} ც</li>`;
+        })
+        .join('');
+      return `
+        <article class="consignment-card${overdue ? ' is-overdue' : ''}" data-consignment-id="${escapeHtml(sale.id)}">
+          <div class="consignment-card-head">
+            <strong>${escapeHtml(sale.storeName || 'უცნობი')}</strong>
+            <span>${escapeHtml(formatDate(sale.saleDate))}${sale.storePhone ? ` · ${escapeHtml(sale.storePhone)}` : ''}</span>
+            <span>დარჩა ${units} ც · ${toCurrency(orderOpenAmount(sale))}${overdue ? ' · ვადაგადაცილებული' : ''}</span>
+          </div>
+          <ul class="consignment-lines">${lines}</ul>
+          <div class="consignment-card-form">
+            <label>
+              <span>საბოლოო თარიღი</span>
+              <input type="date" data-consignment-due value="${escapeHtml(sale.consignmentDue || '')}" />
+            </label>
+            <label>
+              <span>გასტუმრებული რაოდენობა</span>
+              <input type="number" data-consignment-qty min="0" step="any" max="${units}" placeholder="${units}" />
+            </label>
+            <button type="button" class="secondary-btn" data-consignment-date>თარიღის შენახვა</button>
+            <button type="button" class="primary-btn" data-consignment-settle>გასტუმრება</button>
+          </div>
+        </article>`;
+    })
+    .join('');
+}
+
+async function refreshConsignments() {
+  consignmentSales = await loadConsignments();
+  renderConsignmentBoard(consignmentSales);
+}
+
+async function handleConsignmentClick(event) {
+  const dateButton = event.target.closest('[data-consignment-date]');
+  const settleButton = event.target.closest('[data-consignment-settle]');
+  if (!dateButton && !settleButton) return;
+  const card = event.target.closest('[data-consignment-id]');
+  const saleId = card?.getAttribute('data-consignment-id');
+  const sale = consignmentSales.find((entry) => entry.id === saleId);
+  if (!sale) return;
+
+  const due = card.querySelector('[data-consignment-due]')?.value || '';
+  const allowed = await verifyAdminDeleteCode('გასტუმრების კოდი');
+  if (!allowed) return;
+
+  if (dateButton) {
+    if (!due) {
+      window.alert('მიუთითე საბოლოო თარიღი.');
+      return;
+    }
+    await addSale({ ...sale, consignmentDue: due, updatedAt: new Date().toISOString() });
+    await refreshConsignments();
+    return;
+  }
+
+  const qty = Number(card.querySelector('[data-consignment-qty]')?.value || 0);
+  const open = orderOpenUnits(sale);
+  if (!Number.isFinite(qty) || qty <= 0) {
+    window.alert('მიუთითე გასტუმრებული რაოდენობა.');
+    return;
+  }
+  const next = settleQuantity({ ...sale, consignmentDue: due || sale.consignmentDue || '' }, Math.min(qty, open));
+  await addSale(next);
+  await refreshConsignments();
+}
+
 async function refreshHistory() {
   const date = getSelectedDate();
   const filtered = await loadFilteredSales();
@@ -873,6 +979,8 @@ elements.historyOrders?.addEventListener('click', async (event) => {
   await createOrderPdf(sale);
 });
 elements.exportPeriodBtn?.addEventListener('click', exportPeriodSummary);
+elements.consignmentList?.addEventListener('click', handleConsignmentClick);
+refreshConsignments();
 preloadPdfFonts().catch(() => {});
 ensureCatalogOrderIndex().catch(() => {});
 refreshHistory();

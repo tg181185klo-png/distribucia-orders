@@ -54,6 +54,7 @@ export function buildSaleOrder(preview) {
       unitPrice: Number(item.unitPrice || 0),
       catalogPrice: Number(item.catalogPrice ?? item.unitPrice ?? 0),
       priceModified: Boolean(item.priceModified),
+      settledQty: Math.min(Number(item.quantity || 0), Math.max(0, Number(item.settledQty || 0))),
       total: Number(item.total || Number(item.quantity || 0) * Number(item.unitPrice || 0))
     }));
   }

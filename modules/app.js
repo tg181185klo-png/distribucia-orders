@@ -1,5 +1,5 @@
 ﻿import { loadProducts } from './catalog.js?v=20261117a';
-import { addSale, loadConsignmentAlerts, loadSales, loadStores } from './storage.js?v=20261124e';
+import { addSale, loadConsignmentAlerts, loadSales, loadStores } from './storage.js?v=20261130a';
 import {
   buildSaleOrder,
   calculateSubtotal,
@@ -8,7 +8,7 @@ import {
   getLocalDateString,
   getLocalTimeString,
   toCurrency
-} from './orderutils.js?v=20261124e';
+} from './orderutils.js?v=20261130a';
 import {
   bindAddToCart,
   bindCartTableActions,
@@ -37,7 +37,7 @@ import {
   setSelectedProductDisplay,
   clearProductSelection,
   updateSubtotal
-} from './ui.js?v=20261124e';
+} from './ui.js?v=20261130a';
 import { adjustVanStockForOrderEdit, deductSoldItems, initVanStockUI, renderVanStockTable } from './vanstock.js?v=20261126a';
 import { verifyAdminDeleteCode } from './passwordprompt.js?v=20261124g';
 
@@ -230,7 +230,13 @@ function setConsignmentForm(sale) {
 
 async function refreshConsignmentAlerts() {
   const box = document.querySelector('#consignmentAlerts');
-  if (!box) return;
+  if (!box || isPhoneApp()) {
+    if (box) {
+      box.hidden = true;
+      box.innerHTML = '';
+    }
+    return;
+  }
   let alerts = [];
   try {
     alerts = await loadConsignmentAlerts();
@@ -253,10 +259,9 @@ async function refreshConsignmentAlerts() {
       (alert) => `
         <div class="consignment-alert-row">
           <span>${safe(alert.storeName || 'უცნობი')} · ${formatDate(alert.consignmentDue)} · ${toCurrency(alert.totalAmount)}</span>
-          <button type="button" class="secondary-btn settle-consignment" data-sale-id="${safe(alert.id)}">გასტუმრებულია</button>
         </div>`
     )
-    .join('')}`;
+    .join('')} <a href="history.html">კონსიგნაციის სია</a>`;
 }
 
 async function settleConsignment(saleId) {

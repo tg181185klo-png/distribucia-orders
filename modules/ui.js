@@ -395,7 +395,7 @@ function renderOrderFoldList(sales) {
         )
         .join('');
 
-      const consignment = sale.consignment && !sale.consignmentSettled;
+      const consignment = sale.consignment && !sale.consignmentSettled && !document.documentElement.classList.contains('phone-app');
       const due = consignment ? formatDate(sale.consignmentDue) : '';
       const overdue = consignment && sale.consignmentDue && sale.consignmentDue < getLocalDateString();
       const mark = consignment

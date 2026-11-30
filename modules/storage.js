@@ -61,6 +61,7 @@ function ordersUrl(options) {
   if (options.to) params.set('to', options.to);
   if (options.id) params.set('id', options.id);
   if (options.stores) params.set('stores', '1');
+  if (options.consignments) params.set('consignments', '1');
   const query = params.toString();
   return query ? `${API_ENDPOINT}?${query}` : API_ENDPOINT;
 }
@@ -92,6 +93,15 @@ export async function loadSales(options) {
   } catch (error) {
     console.warn('Using local sales fallback.', error);
     return readLocalSales().filter(isActiveSale);
+  }
+}
+
+export async function loadConsignments() {
+  try {
+    return await fetchRemoteOrders({ consignments: true });
+  } catch (error) {
+    console.warn('Could not load consignments.', error);
+    return [];
   }
 }
 
