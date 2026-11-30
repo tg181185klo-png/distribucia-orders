@@ -1,5 +1,5 @@
 ﻿import { loadProducts } from './catalog.js?v=20261117a';
-import { addSale, loadConsignmentAlerts, loadSales, loadStores } from './storage.js?v=20261130a';
+import { addSale, loadConsignmentAlerts, loadSales, loadStores } from './storage.js?v=20261130b';
 import {
   buildSaleOrder,
   calculateSubtotal,
@@ -8,7 +8,7 @@ import {
   getLocalDateString,
   getLocalTimeString,
   toCurrency
-} from './orderutils.js?v=20261130a';
+} from './orderutils.js?v=20261130b';
 import {
   bindAddToCart,
   bindCartTableActions,
@@ -37,7 +37,7 @@ import {
   setSelectedProductDisplay,
   clearProductSelection,
   updateSubtotal
-} from './ui.js?v=20261130a';
+} from './ui.js?v=20261130b';
 import { adjustVanStockForOrderEdit, deductSoldItems, initVanStockUI, renderVanStockTable } from './vanstock.js?v=20261126a';
 import { verifyAdminDeleteCode } from './passwordprompt.js?v=20261124g';
 
@@ -305,7 +305,13 @@ async function refreshStoreDirectory() {
 
 async function refreshView() {
   const sales = await refreshStoreDirectory();
-  const report = getDailyReport(sales, state.reportDate);
+  let receipts = [];
+  try {
+    receipts = await loadSales({ settledOn: state.reportDate });
+  } catch (error) {
+    receipts = [];
+  }
+  const report = getDailyReport(sales, state.reportDate, receipts);
   renderDailyReport(report, sales);
 
   const reportLabel = document.querySelector('#reportLabel');

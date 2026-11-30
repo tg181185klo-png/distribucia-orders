@@ -1,6 +1,6 @@
-import { addSale, deleteSale, loadConsignments, loadSales } from './storage.js?v=20261130a';
-import { isOpenConsignment, openUnits, orderOpenAmount, orderOpenUnits, settleQuantity } from './consignment.js?v=20261130a';
-import { formatDate, getDailyReport, getLocalDateString, toCurrency } from './orderutils.js';
+import { addSale, deleteSale, loadConsignments, loadSales } from './storage.js?v=20261130b';
+import { isOpenConsignment, openUnits, orderOpenAmount, orderOpenUnits, settleQuantity } from './consignment.js?v=20261130b';
+import { formatDate, getDailyReport, getLocalDateString, toCurrency } from './orderutils.js?v=20261130b';
 import { ensurePdfFonts, PDF_FONT, preloadPdfFonts } from './pdffonts.js';
 import { verifyAdminDeleteCode } from './passwordprompt.js';
 import { adjustVanStockForOrderEdit } from './vanstock.js?v=20261126a';
@@ -689,19 +689,29 @@ async function handleConsignmentClick(event) {
     window.alert('მიუთითე გასტუმრებული რაოდენობა.');
     return;
   }
-  const next = settleQuantity({ ...sale, consignmentDue: due || sale.consignmentDue || '' }, Math.min(qty, open));
+  const next = settleQuantity(
+    { ...sale, consignmentDue: due || sale.consignmentDue || '' },
+    Math.min(qty, open),
+    getLocalDateString()
+  );
   await addSale(next);
   await refreshConsignments();
+  await refreshHistory();
 }
 
 async function refreshHistory() {
   const date = getSelectedDate();
   const filtered = await loadFilteredSales();
-  const report = getDailyReport(filtered, date);
+  const receipts = await loadSales({ settledOn: date });
+  const report = getDailyReport(filtered, date, receipts);
 
   elements.historyTotal.textContent = toCurrency(report.total || 0);
   elements.historyDate.value = date;
   renderSummary();
+  if (elements.historySummary && report.settledConsignment > 0) {
+    elements.historySummary.hidden = false;
+    elements.historySummary.innerHTML = `<p class="consignment-receipt-note">კონსიგნაციის გასტუმრება: ${toCurrency(report.settledConsignment)}</p>`;
+  }
   renderOrders(filtered);
 }
 

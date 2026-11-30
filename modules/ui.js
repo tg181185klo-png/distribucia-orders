@@ -418,16 +418,24 @@ function renderOrderFoldList(sales) {
     .join('')}</div>`;
 }
 
+function settledNote(report) {
+  if (!report?.settledConsignment) return '';
+  return `<p class="consignment-receipt-note">კონსიგნაციის გასტუმრება: ${toCurrency(report.settledConsignment)}</p>`;
+}
+
 export function renderDailyReport(report, sales) {
   dom.totalDailySales.textContent = toCurrency(report.total || 0);
 
   if (document.documentElement.classList.contains('phone-app')) {
     renderOrderFoldList(Array.isArray(sales) ? sales : []);
+    if (settledNote(report) && dom.dailyReport) {
+      dom.dailyReport.insertAdjacentHTML('afterbegin', settledNote(report));
+    }
     return;
   }
 
   if (!report.stores.length) {
-    dom.dailyReport.innerHTML = '<p class="empty-state">ამ დღესათვის არცერთი შეკვეთა არ არის.</p>';
+    dom.dailyReport.innerHTML = `${settledNote(report)}<p class="empty-state">ამ დღესათვის არცერთი შეკვეთა არ არის.</p>`;
     return;
   }
 
@@ -437,7 +445,7 @@ export function renderDailyReport(report, sales) {
       .map((sale) => sale.storeName)
   );
 
-  dom.dailyReport.innerHTML = report.stores
+  dom.dailyReport.innerHTML = settledNote(report) + report.stores
     .map(
       (store) => `
         <article class="report-card">

@@ -75,6 +75,9 @@ export function buildSaleOrder(preview) {
     consignment: Boolean(preview.consignment),
     consignmentDue: preview.consignment ? String(preview.consignmentDue || '') : '',
     consignmentSettled: Boolean(preview.consignment) && Boolean(preview.consignmentSettled),
+    consignmentReceipts: preview.consignment
+      ? (Array.isArray(preview.consignmentReceipts) ? preview.consignmentReceipts : [])
+      : [],
     items,
     totalAmount,
     createdAt: preview.createdAt || now,
@@ -82,8 +85,27 @@ export function buildSaleOrder(preview) {
   };
 }
 
-export function getDailyReport(sales, selectedDate) {
+function countsOnSaleDay(sale) {
+  if (!sale || sale.deleted) return 0;
+  if (sale.consignment && ((sale.consignmentReceipts || []).length || !sale.consignmentSettled)) return 0;
+  return Number(sale.totalAmount) || 0;
+}
+
+export function receiptTotal(rows, selectedDate) {
+  let total = 0;
+  (rows || []).forEach((sale) => {
+    (sale.consignmentReceipts || []).forEach((receipt) => {
+      if (String(receipt?.date || '').slice(0, 10) === selectedDate) {
+        total += Number(receipt.amount) || 0;
+      }
+    });
+  });
+  return Math.round(total * 100) / 100;
+}
+
+export function getDailyReport(sales, selectedDate, receiptRows) {
   const filtered = sales.filter((sale) => sale.saleDate === selectedDate);
+  const settledConsignment = receiptTotal(receiptRows, selectedDate);
 
   const byStore = filtered.reduce((map, sale) => {
     const current = map.get(sale.storeName) || {
@@ -95,16 +117,17 @@ export function getDailyReport(sales, selectedDate) {
 
     current.salesCount += 1;
     current.units += sale.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-    current.total += Number(sale.totalAmount || 0);
+    current.total += countsOnSaleDay(sale);
     map.set(sale.storeName, current);
     return map;
   }, new Map());
 
-  const total = filtered.reduce((sum, sale) => sum + Number(sale.totalAmount || 0), 0);
+  const salesTotal = filtered.reduce((sum, sale) => sum + countsOnSaleDay(sale), 0);
 
   return {
     selectedDate,
-    total,
+    total: Math.round((salesTotal + settledConsignment) * 100) / 100,
+    settledConsignment,
     stores: [...byStore.values()].sort((a, b) => b.total - a.total)
   };
 }

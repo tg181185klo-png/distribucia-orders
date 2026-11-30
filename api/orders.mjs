@@ -258,6 +258,18 @@ export default async function handler(req, res) {
         res.status(200).json({ ok: true, stores: storeDirectory(stored.orders) });
         return;
       }
+      if (query.settledOn) {
+        const day = String(query.settledOn).slice(0, 10);
+        const orders = activeOrders(stored.orders)
+          .filter((sale) => (sale.consignmentReceipts || []).some((receipt) => receipt && receipt.date === day))
+          .map((sale) => ({
+            id: sale.id,
+            storeName: sale.storeName || '',
+            consignmentReceipts: (sale.consignmentReceipts || []).filter((receipt) => receipt && receipt.date === day)
+          }));
+        res.status(200).json({ ok: true, count: orders.length, orders });
+        return;
+      }
       if (String(query.consignments || '') === '1') {
         const orders = activeOrders(stored.orders).filter(
           (sale) => sale.consignment && !sale.consignmentSettled

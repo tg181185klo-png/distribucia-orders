@@ -62,6 +62,7 @@ function ordersUrl(options) {
   if (options.id) params.set('id', options.id);
   if (options.stores) params.set('stores', '1');
   if (options.consignments) params.set('consignments', '1');
+  if (options.settledOn) params.set('settledOn', options.settledOn);
   const query = params.toString();
   return query ? `${API_ENDPOINT}?${query}` : API_ENDPOINT;
 }

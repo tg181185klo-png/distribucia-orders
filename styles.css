@@ -1144,6 +1144,12 @@ html.phone-app .order-fold-line {
   color: #b91c1c;
 }
 
+.consignment-receipt-note {
+  margin: 0.4rem 0 0.8rem;
+  color: var(--success);
+  font-weight: 700;
+}
+
 .consignment-board {
   margin-bottom: 1rem;
 }
