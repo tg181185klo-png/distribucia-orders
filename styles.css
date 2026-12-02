@@ -1014,8 +1014,7 @@ button.is-bubbling {
 
 /* Phone: only today's order form. The report opens from the button. */
 html.phone-app #openHistoryWindow,
-html.phone-app .period-export-bar,
-html.phone-app .report-panel .report-picker {
+html.phone-app .period-export-bar {
   display: none;
 }
 
@@ -1065,10 +1064,23 @@ html.phone-app .report-panel.is-open .order-fold:nth-child(n + 5) { animation-de
   to { opacity: 1; transform: none; }
 }
 
-html.phone-app .report-panel.is-open h2,
-html.phone-app .report-panel.is-open #reportLabel,
-html.phone-app .report-panel.is-open .report-controls {
+html.phone-app .report-panel.is-open h2 {
   display: none;
+}
+
+html.phone-app .report-panel.is-open .report-controls {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
+html.phone-app .report-panel .report-picker {
+  display: flex;
+  margin: 0 0 0.55rem;
+}
+
+html.phone-app .report-panel .report-picker input {
+  width: 100%;
+  min-height: 2.6rem;
 }
 
 html.phone-app .order-fold-list {
