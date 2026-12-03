@@ -1,5 +1,5 @@
 import { addSale, deleteSale, loadConsignments, loadSales } from './storage.js?v=20261130b';
-import { isOpenConsignment, openUnits, orderOpenAmount, orderOpenUnits, settleQuantity } from './consignment.js?v=20261130b';
+import { isOpenConsignment, itemOpenAmount, orderOpenAmount, settleAmount } from './consignment.js?v=20261203a';
 import { formatDate, getDailyReport, getLocalDateString, toCurrency } from './orderutils.js?v=20261130b';
 import { ensurePdfFonts, PDF_FONT, preloadPdfFonts } from './pdffonts.js';
 import { verifyAdminDeleteCode } from './passwordprompt.js';
@@ -621,13 +621,13 @@ function renderConsignmentBoard(sales) {
 
   list.innerHTML = open
     .map((sale) => {
-      const units = orderOpenUnits(sale);
+      const owed = Math.round(orderOpenAmount(sale) * 100) / 100;
       const overdue = Boolean(sale.consignmentDue && sale.consignmentDue < today);
       const lines = (sale.items || [])
         .map((item) => {
-          const left = openUnits(item);
+          const left = Math.round(itemOpenAmount(item) * 100) / 100;
           if (left <= 0) return '';
-          return `<li>${escapeHtml(item.code ? `${item.code} — ` : '')}${escapeHtml(item.name || '')} — დარჩა ${left} ც</li>`;
+          return `<li>${escapeHtml(item.code ? `${item.code} — ` : '')}${escapeHtml(item.name || '')} — ${toCurrency(left)}</li>`;
         })
         .join('');
       return `
@@ -635,17 +635,17 @@ function renderConsignmentBoard(sales) {
           <div class="consignment-card-head">
             <strong>${escapeHtml(sale.storeName || 'უცნობი')}</strong>
             <span>${escapeHtml(formatDate(sale.saleDate))}${sale.storePhone ? ` · ${escapeHtml(sale.storePhone)}` : ''}</span>
-            <span>დარჩა ${units} ც · ${toCurrency(orderOpenAmount(sale))}${overdue ? ' · ვადაგადაცილებული' : ''}</span>
+            <span>გადასახდელი ${toCurrency(owed)}${overdue ? ' · ვადაგადაცილებული' : ''}</span>
           </div>
           <ul class="consignment-lines">${lines}</ul>
           <div class="consignment-card-form">
             <label>
-              <span>საბოლოო თარიღი</span>
+              <span>რომელ დღეს ჩაჯდეს</span>
               <input type="date" data-consignment-due value="${escapeHtml(sale.consignmentDue || '')}" />
             </label>
             <label>
-              <span>გასტუმრებული რაოდენობა</span>
-              <input type="number" data-consignment-qty min="0" step="any" max="${units}" placeholder="${units}" />
+              <span>გადასახდელი თანხა</span>
+              <input type="number" data-consignment-amount min="0" step="0.01" max="${owed}" value="${owed}" />
             </label>
             <button type="button" class="secondary-btn" data-consignment-date>თარიღის შენახვა</button>
             <button type="button" class="primary-btn" data-consignment-settle>გასტუმრება</button>
@@ -683,16 +683,20 @@ async function handleConsignmentClick(event) {
     return;
   }
 
-  const qty = Number(card.querySelector('[data-consignment-qty]')?.value || 0);
-  const open = orderOpenUnits(sale);
-  if (!Number.isFinite(qty) || qty <= 0) {
-    window.alert('მიუთითე გასტუმრებული რაოდენობა.');
+  if (!due) {
+    window.alert('აირჩიე თარიღი, რომელ დღესაც ჩაჯდეს თანხა.');
     return;
   }
-  const next = settleQuantity(
-    { ...sale, consignmentDue: due || sale.consignmentDue || '' },
-    Math.min(qty, open),
-    getLocalDateString()
+  const owed = Math.round(orderOpenAmount(sale) * 100) / 100;
+  const money = Number(card.querySelector('[data-consignment-amount]')?.value || 0);
+  if (!Number.isFinite(money) || money <= 0) {
+    window.alert('მიუთითე გასტუმრებული თანხა.');
+    return;
+  }
+  const next = settleAmount(
+    { ...sale, consignmentDue: due },
+    Math.min(money, owed),
+    due
   );
   await addSale(next);
   await refreshConsignments();

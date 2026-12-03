@@ -24,32 +24,39 @@ export function isOpenConsignment(sale) {
   return Boolean(sale?.consignment) && !sale?.consignmentSettled && sale?.deleted !== true;
 }
 
-export function settleQuantity(sale, quantity, date) {
-  let left = Math.round((Number(quantity) || 0) * 1000) / 1000;
-  let taken = 0;
-  let amount = 0;
+function roundMoney(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+export function settleAmount(sale, money, date) {
+  const openTotal = roundMoney(orderOpenAmount(sale));
+  let left = Math.min(openTotal, roundMoney(money));
+  let takenQty = 0;
+  let takenAmount = 0;
   const items = (sale.items || []).map((item) => ({ ...item }));
   items.forEach((item) => {
     if (left <= 0) return;
-    const open = openUnits(item);
-    const take = Math.min(open, left);
-    if (take <= 0) return;
+    const openMoney = itemOpenAmount(item);
+    if (openMoney <= 0) return;
+    const pay = Math.min(openMoney, left);
     const qty = Number(item.quantity) || 0;
     const total = Number(item.total) || qty * Number(item.unitPrice || 0);
-    amount += qty > 0 ? (take / qty) * total : 0;
-    taken += take;
-    item.settledQty = Math.round(((Number(item.settledQty) || 0) + take) * 1000) / 1000;
-    left = Math.round((left - take) * 1000) / 1000;
+    const unit = qty > 0 ? total / qty : 0;
+    const takeQty = unit > 0 ? pay / unit : 0;
+    item.settledQty = Math.round(((Number(item.settledQty) || 0) + takeQty) * 1000) / 1000;
+    takenQty += takeQty;
+    takenAmount += pay;
+    left = roundMoney(left - pay);
   });
   const receipts = Array.isArray(sale.consignmentReceipts) ? sale.consignmentReceipts.map((entry) => ({ ...entry })) : [];
-  if (taken > 0 && date) {
+  if (takenAmount > 0 && date) {
     receipts.push({
       date: String(date).slice(0, 10),
-      quantity: Math.round(taken * 1000) / 1000,
-      amount: Math.round(amount * 100) / 100
+      quantity: Math.round(takenQty * 1000) / 1000,
+      amount: roundMoney(takenAmount)
     });
   }
-  const stillOpen = items.some((item) => openUnits(item) > 0);
+  const stillOpen = roundMoney(items.reduce((sum, item) => sum + itemOpenAmount(item), 0)) > 0.009;
   return {
     ...sale,
     items,
