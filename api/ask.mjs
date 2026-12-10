@@ -1,4 +1,5 @@
-import { answerQuestion } from './ask-engine.mjs';
+import { answerQuestion, needsFinanceStore } from './ask-engine.mjs';
+import { loadFinanceRetail } from './finance-store.mjs';
 import { loadCatalogProducts } from './products.mjs';
 import { loadOrders } from './orders.mjs';
 
@@ -35,7 +36,15 @@ export default async function handler(req, res) {
     } catch (error) {
       console.error('catalog read failed', error);
     }
-    const answer = answerQuestion(stored.orders, question, tbilisiDay(), products);
+    let finance = null;
+    if (needsFinanceStore(question)) {
+      try {
+        finance = await loadFinanceRetail();
+      } catch (error) {
+        console.error('finance read failed', error);
+      }
+    }
+    const answer = answerQuestion(stored.orders, question, tbilisiDay(), products, finance);
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({ ok: true, answer });
   } catch (error) {

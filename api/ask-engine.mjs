@@ -14,7 +14,7 @@ const MONTHS = [
 ];
 
 const STOP = new Set(
-  'ნავაჭრი ნავაჭრია ნავაჭრი იყო ჯამი ჯამურად თანხა თანხაა რამდენი რამდენ რა როდის ვინ რომელ რომელიც დღეს გუშინ გუშინწინ თვე თვეში კვირა კვირაში შეკვეთა შეკვეთები შეკვეთაა კონსიგნაცია კონსიგნაციაზე პროდუქტი პროდუქტზე პროდუქტები პროდუქტების კოდი კოდზე კოდის კოდები მაღაზია მომხმარებელი სახელი გასტუმრება გასტუმრებული ვადა ვადაგადაცილებული ღია სულ მთლიანად ყველა ყველაზე ტოპ ბოლო დან მდე ამ გასულ არის იყო მაქვს მქონდა აქვს აქვთ ლარი ლარიაში ცალი ც ჩაჯდა ჩანს მითხარი მიპასუხე გაიყიდა გაყიდა გაყიდული გაყიდულა გაყიდვა გაყიდვები'.split(
+  'ნავაჭრი ნავაჭრია ნავაჭრი იყო ჯამი ჯამურად თანხა თანხაა რამდენი რამდენ რა როდის ვინ რომელ რომელიც დღეს გუშინ გუშინწინ თვე თვეში კვირა კვირაში შეკვეთა შეკვეთები შეკვეთაა კონსიგნაცია კონსიგნაციაზე პროდუქტი პროდუქტზე პროდუქტები პროდუქტების კოდი კოდზე კოდის კოდები მაღაზია მომხმარებელი სახელი გასტუმრება გასტუმრებული ვადა ვადაგადაცილებული ღია სულ მთლიანად ყველა ყველაზე ტოპ ბოლო დან მდე ამ გასულ არის იყო მაქვს მქონდა აქვს აქვთ ლარი ლარიაში ცალი ც ჩაჯდა ჩანს მითხარი მიპასუხე გაიყიდა გაყიდა გაყიდული გაყიდულა გაყიდვა გაყიდვები ქუთაისი ქუთაისში ქუთაისის ლილო ლილოზე ლილოში დიღომი დიღომში დიღმის ფილიალი ფილიალში ფინანსები ფინანსების სამივე შემოსავალი ხარჯი'.split(
     /\s+/
   )
 );
@@ -379,7 +379,221 @@ function productCard(product, orders, range) {
   return `${product.code} — ${product.name}\nკატალოგის ფასი ${money(product.price)}. ${sold}.`;
 }
 
-export function answerQuestion(orders, question, today, products) {
+const FINANCE_BRANCHES = ['ქუთაისი', 'ლილო', 'დიღომი'];
+
+function askedFinanceBranches(text) {
+  const found = [];
+  if (text.includes('ქუთაის')) found.push('ქუთაისი');
+  if (text.includes('ლილო')) found.push('ლილო');
+  if (text.includes('დიღომ')) found.push('დიღომი');
+  if (!found.length && /ფილიალ|ფინანს|სამივე/.test(text)) return FINANCE_BRANCHES.slice();
+  return found;
+}
+
+export function needsFinanceStore(question) {
+  return askedFinanceBranches(String(question || '').toLowerCase()).length > 0;
+}
+
+function isRealFinanceProduct(sale) {
+  const code = String(sale.code || '').trim();
+  if (!code || code === '—' || code === '-') return false;
+  if (sale.name === 'დღის შემოსავალი') return false;
+  return true;
+}
+
+function financeRows(finance, branch, from, to) {
+  const sales = (finance?.sales || []).filter((sale) => sale.branch === branch && inRange(sale.date, from, to));
+  const expenses = (finance?.expenses || []).filter((row) => row.branch === branch && inRange(row.date, from, to));
+  return { sales, expenses };
+}
+
+function financeProducts(finance, branch) {
+  const map = new Map();
+  (finance?.sales || []).forEach((sale) => {
+    if (sale.branch !== branch || !isRealFinanceProduct(sale)) return;
+    const key = normCode(sale.code);
+    if (!map.has(key)) map.set(key, { code: sale.code, name: sale.name || '' });
+  });
+  const stock = finance?.inventory?.[branch] || {};
+  Object.keys(stock).forEach((code) => {
+    const key = normCode(code);
+    if (!key || map.has(key)) return;
+    map.set(key, { code, name: '' });
+  });
+  return [...map.values()].sort((a, b) => String(a.code).localeCompare(String(b.code), 'en', { numeric: true }));
+}
+
+function financeSold(sales) {
+  const map = new Map();
+  sales.filter(isRealFinanceProduct).forEach((sale) => {
+    const key = normCode(sale.code) || sale.name.toLowerCase();
+    const current = map.get(key) || { code: sale.code, name: sale.name, quantity: 0, total: 0 };
+    current.quantity += sale.quantity;
+    current.total += sale.amount;
+    if (!current.name && sale.name) current.name = sale.name;
+    map.set(key, current);
+  });
+  return [...map.values()]
+    .filter((item) => item.quantity !== 0 || item.total !== 0)
+    .sort((a, b) => String(a.code).localeCompare(String(b.code), 'en', { numeric: true }));
+}
+
+function financeProductMatches(finance, branch, question, words) {
+  const needles = codeNeedles(question);
+  return financeProducts(finance, branch).filter((product) => {
+    const code = normCode(product.code);
+    const name = String(product.name || '').toLowerCase();
+    if (needles.some((needle) => codeHit(code, needle))) return true;
+    if (!needles.length && words.length && words.every((word) => name.includes(word) || code.includes(word))) return true;
+    return false;
+  });
+}
+
+function financeStock(finance, branch, code) {
+  const stock = finance?.inventory?.[branch] || {};
+  const key = Object.keys(stock).find((item) => normCode(item) === normCode(code));
+  return key ? Number(stock[key]) || 0 : null;
+}
+
+function answerFinanceBranch(finance, lower, today, branch) {
+  const words = leftoverWords(lower);
+  const wantsAll = /ყველა|სია|სრული/.test(lower);
+  const head = `${branch} (ფინანსების ბაზა)`;
+
+  if (/ნაშთ|მარაგ|საწყობ/.test(lower)) {
+    const stock = finance.inventory?.[branch] || {};
+    const rows = Object.entries(stock).sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'en', { numeric: true }));
+    if (!rows.length) return `${head}: ნაშთი ბაზაში არ წერია.`;
+    return `${head}, ნაშთი ${rows.length} კოდი:\n${formatList(rows, ([code, qty]) => `${code} — ${qty} ც`, rows.length)}`;
+  }
+
+  if (/ხარჯ/.test(lower)) {
+    const range = parseRange(lower, today) || { from: today, to: today, label: today };
+    const { expenses } = financeRows(finance, branch, range.from, range.to);
+    if (!expenses.length) return `${head}, ${range.label}: ხარჯი არ არის.`;
+    const map = new Map();
+    let operating = 0;
+    let card = 0;
+    expenses.forEach((row) => {
+      const current = map.get(row.category) || 0;
+      map.set(row.category, current + row.amount);
+      if (row.method === 'ბარათი') card += row.amount;
+      else operating += row.amount;
+    });
+    const rows = [...map.entries()].sort((a, b) => b[1] - a[1]);
+    return `${head}, ${range.label}: საოპერაციო ხარჯი ${money(operating)}${card ? `, ბარათით ${money(card)}` : ''}.\n${formatList(rows, ([name, amount]) => `${name} — ${money(amount)}`, rows.length)}`;
+  }
+
+  if (/კონსიგნ|ბე/.test(lower)) {
+    const open = (finance.sales || []).filter((sale) => {
+      if (sale.branch !== branch) return false;
+      const credit = sale.method === 'კონსიგნაცია' || String(sale.status).includes('ბე');
+      return credit && sale.amount - sale.paid > 0.009;
+    });
+    const owed = roundMoney(open.reduce((sum, sale) => sum + (sale.amount - sale.paid), 0));
+    if (!open.length) return `${head}: ღია კონსიგნაცია ან ბე არ არის.`;
+    const map = new Map();
+    open.forEach((sale) => {
+      const key = sale.buyer || 'მყიდველი არ წერია';
+      const current = map.get(key) || { name: key, owed: 0 };
+      current.owed += sale.amount - sale.paid;
+      map.set(key, current);
+    });
+    const rows = [...map.values()].sort((a, b) => b.owed - a.owed);
+    return `${head}: ღია კონსიგნაცია/ბე ${money(owed)}.\n${formatList(rows, (row) => `${row.name} — ${money(row.owed)}`, rows.length)}`;
+  }
+
+  if (wantsAll && /პროდუქტ|კოდ|კატალოგ/.test(lower) && !/გაიყიდ|გაყიდ/.test(lower)) {
+    const rows = financeProducts(finance, branch);
+    if (!rows.length) return `${head}: პროდუქტი ბაზაში არ ჩანს.`;
+    return `${head}, ${rows.length} პროდუქტი:\n${formatList(rows, (item) => {
+      const stock = financeStock(finance, branch, item.code);
+      return `${item.code}${item.name ? ` — ${item.name}` : ''}${stock === null ? '' : ` — ნაშთი ${stock} ც`}`;
+    }, rows.length)}`;
+  }
+
+  if (/გაიყიდ|გაყიდ/.test(lower) && /პროდუქტ|კოდ|რა|რომელ/.test(lower) && !codeNeedles(lower).length) {
+    const range = parseRange(lower, today) || { from: '2000-01-01', to: '2999-12-31', label: 'მთელი პერიოდი' };
+    const { sales } = financeRows(finance, branch, range.from, range.to);
+    const rows = financeSold(sales);
+    if (!rows.length) return `${head}, ${range.label}: პროდუქტი არ გაყიდულა.`;
+    const quantity = rows.reduce((sum, item) => sum + item.quantity, 0);
+    const total = roundMoney(rows.reduce((sum, item) => sum + item.total, 0));
+    return `${head}, ${range.label}: გაიყიდა ${rows.length} სახეობა, ${quantity} ც, ${money(total)}.\n${formatList(rows, (item) => `${item.code} — ${item.name} — ${item.quantity} ც, ${money(item.total)}`, rows.length)}`;
+  }
+
+  const foundProducts = financeProductMatches(finance, branch, lower, words);
+  const digits = phoneNeedle(lower);
+  const productIntent = /პროდუქტ|კოდ|კატალოგ/.test(lower) || codeNeedles(lower).length > 0;
+  if (foundProducts.length && productIntent) {
+    const range = parseRange(lower, today);
+    const { sales } = range ? financeRows(finance, branch, range.from, range.to) : { sales: (finance.sales || []).filter((sale) => sale.branch === branch) };
+    return formatList(foundProducts, (product) => {
+      const rows = sales.filter((sale) => isRealFinanceProduct(sale) && normCode(sale.code) === normCode(product.code));
+      const quantity = rows.reduce((sum, sale) => sum + sale.quantity, 0);
+      const total = roundMoney(rows.reduce((sum, sale) => sum + sale.amount, 0));
+      const stock = financeStock(finance, branch, product.code);
+      const sold = quantity ? `გაყიდული ${quantity} ც, ${money(total)}` : 'ამ პერიოდში არ გაყიდულა';
+      return `${head}\n${product.code}${product.name ? ` — ${product.name}` : ''}\n${sold}.${stock === null ? '' : ` ნაშთი ${stock} ც.`}`;
+    }, foundProducts.length);
+  }
+  if (productIntent) return `${head}: ასეთი კოდი ან დასახელება ამ ფილიალის ბაზაში არ არის.`;
+
+  if (/მომხმარ|მყიდველ|კლიენტ|ტელეფონ/.test(lower) || digits) {
+    const directory = new Map();
+    (finance.customers || []).forEach((row) => {
+      if (row.branch !== branch) return;
+      const current = directory.get(row.name) || { name: row.name, phones: new Set(), total: 0, count: 0 };
+      if (row.phone) current.phones.add(row.phone);
+      directory.set(row.name, current);
+    });
+    (finance.sales || []).forEach((sale) => {
+      if (sale.branch !== branch || !sale.buyer) return;
+      const current = directory.get(sale.buyer) || { name: sale.buyer, phones: new Set(), total: 0, count: 0 };
+      current.total += sale.amount;
+      current.count += 1;
+      directory.set(sale.buyer, current);
+    });
+    let rows = [...directory.values()];
+    if (words.length || digits) {
+      rows = rows.filter((row) => {
+        const hay = `${row.name} ${[...row.phones].join(' ')}`.toLowerCase();
+        const phones = [...row.phones].join('').replace(/\D/g, '');
+        if (digits && phones.includes(digits)) return true;
+        return words.length > 0 && words.every((word) => hay.includes(word));
+      });
+    }
+    if (!rows.length) return `${head}: ასეთი მომხმარებელი ბაზაში ვერ ვიპოვე.`;
+    rows.sort((a, b) => a.name.localeCompare(b.name, 'ka'));
+    return `${head}, ${rows.length} მომხმარებელი:\n${formatList(rows, (row) => {
+      const phone = [...row.phones][0] || '';
+      return `${row.name}${phone ? ` — ${phone}` : ''} — ${row.count} გაყიდვა, ${money(row.total)}`;
+    }, rows.length)}`;
+  }
+
+  const range = parseRange(lower, today) || { from: today, to: today, label: today };
+  const { sales, expenses } = financeRows(finance, branch, range.from, range.to);
+  if (!sales.length && !expenses.length) return `${head}, ${range.label}: ჩანაწერი არ არის.`;
+  const revenue = roundMoney(sales.reduce((sum, sale) => sum + sale.amount, 0));
+  const credit = roundMoney(
+    sales.reduce((sum, sale) => {
+      const isCredit = sale.method === 'კონსიგნაცია' || String(sale.status).includes('ბე');
+      return sum + (isCredit ? Math.max(0, sale.amount - sale.paid) : 0);
+    }, 0)
+  );
+  const operating = roundMoney(expenses.reduce((sum, row) => sum + (row.method === 'ბარათი' ? 0 : row.amount), 0));
+  const parts = [`${head}, ${range.label}: შემოსავალი ${money(revenue)}.`, `გაყიდვის ხაზი ${sales.length}.`];
+  if (credit) parts.push(`ღია კონსიგნაცია/ბე ${money(credit)}.`);
+  if (operating) parts.push(`საოპერაციო ხარჯი ${money(operating)}.`);
+  return parts.join(' ');
+}
+
+function answerFinance(finance, lower, today, branches) {
+  if (!finance) return 'ფინანსების ბაზა (ქუთაისი, ლილო, დიღომი) ვერ წავიკითხე. დისტრიბუციის ბაზა ცალკეა და ამ ფილიალებს არ შეიცავს.';
+  return branches.map((branch) => answerFinanceBranch(finance, lower, today, branch)).join('\n\n');
+}
+
+function answerDistribution(orders, question, today, products) {
   const text = String(question || '').trim();
   const lower = text.toLowerCase();
   if (!text) return 'დაწერე კითხვა. მაგალითად: დღეს რამდენი ნავაჭრია?';
@@ -476,4 +690,13 @@ export function answerQuestion(orders, question, today, products) {
     parts.push(`ღია კონსიგნაცია ${report.consignmentCount}, გადასახდელი ${money(report.owed)} — ეს ნავაჭრში არ შედის.`);
   }
   return parts.join(' ');
+}
+
+export function answerQuestion(orders, question, today, products, finance) {
+  const lower = String(question || '').toLowerCase();
+  const branches = askedFinanceBranches(lower);
+  if (!branches.length) return answerDistribution(orders, question, today, products);
+  const financeText = answerFinance(finance, lower, today, branches);
+  if (!/დისტრიბუც/.test(lower)) return financeText;
+  return `${financeText}\n\nდისტრიბუცია (ცალკე ბაზა):\n${answerDistribution(orders, question, today, products)}`;
 }
