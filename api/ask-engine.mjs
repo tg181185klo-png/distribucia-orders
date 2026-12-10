@@ -304,7 +304,7 @@ function catalogMatches(products, orders, question, words) {
   return [...byCode.values()].filter((product) => {
     const code = normCode(product.code);
     const name = String(product.name || '').toLowerCase();
-    if (needles.some((needle) => code === needle || code.includes(needle) || needle.includes(code))) return true;
+    if (needles.some((needle) => code === needle || (code.startsWith(needle) && (code.length === needle.length || code[needle.length] === '/')))) return true;
     if (!needles.length && words.length && words.every((word) => name.includes(word) || code.includes(word))) return true;
     return false;
   });
