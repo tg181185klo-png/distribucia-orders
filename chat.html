@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ka">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>კითხვები — დისტრიბუცია</title>
+    <link rel="stylesheet" href="styles.css?v=20261210a" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">დისტრიბუცია</p>
+          <h1>კითხვები</h1>
+          <div class="hero-actions">
+            <a href="history.html?all=1" class="secondary-btn">↩️ ანგარიშები</a>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        <section class="panel chat-panel">
+          <p class="consignment-board-note">კითხვას პასუხობს მხოლოდ შენახული შეკვეთებით. თუ პასუხი არ იცის, არ გამოიგონებს.</p>
+          <div id="chatLog" class="chat-log"></div>
+          <div class="chat-examples">
+            <button type="button" data-question="დღეს რამდენი ნავაჭრია?">დღევანდელი ნავაჭრი</button>
+            <button type="button" data-question="ამ თვეში რამდენი ნავაჭრია?">ეს თვე</button>
+            <button type="button" data-question="ღია კონსიგნაცია რამდენია?">კონსიგნაცია</button>
+            <button type="button" data-question="ვადაგადაცილებული კონსიგნაცია">ვადაგადაცილებული</button>
+          </div>
+          <form id="chatForm" class="chat-form">
+            <input id="chatInput" type="text" maxlength="400" placeholder="მაგ.: გუშინ რამდენი ნავაჭრი იყო?" required />
+            <button type="submit" class="primary-btn">კითხვა</button>
+          </form>
+        </section>
+      </main>
+    </div>
+    <script src="modules/chat.js?v=20261210a"></script>
+  </body>
+</html>

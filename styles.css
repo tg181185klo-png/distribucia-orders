@@ -1156,6 +1156,62 @@ html.phone-app .order-fold-line {
   color: #b91c1c;
 }
 
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-height: 12rem;
+  max-height: 55vh;
+  overflow: auto;
+  margin-bottom: 0.8rem;
+}
+
+.chat-message {
+  max-width: 42rem;
+  white-space: pre-wrap;
+  padding: 0.7rem 0.85rem;
+  border-radius: 14px;
+}
+
+.chat-message.is-user {
+  align-self: flex-end;
+  background: #dbeafe;
+}
+
+.chat-message.is-bot,
+.chat-message.is-pending {
+  align-self: flex-start;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+}
+
+.chat-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.7rem;
+}
+
+.chat-examples button {
+  border: 1px solid var(--border);
+  background: #fff;
+  border-radius: 999px;
+  padding: 0.4rem 0.7rem;
+  cursor: pointer;
+}
+
+.chat-form {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.chat-form input {
+  flex: 1;
+  padding: 0.75rem 0.85rem;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+}
+
 .consignment-receipt-note {
   margin: 0.4rem 0 0.8rem;
   color: var(--success);

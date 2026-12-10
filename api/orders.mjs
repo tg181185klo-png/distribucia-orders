@@ -156,7 +156,7 @@ async function readLegacyOrders() {
   return mergeSalesById(...parts);
 }
 
-async function loadOrders() {
+export async function loadOrders() {
   try {
     const remote = await readSupabaseOrders();
     if (remote.orders.length) return remote;
