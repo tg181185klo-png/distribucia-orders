@@ -4,6 +4,17 @@ const SHEET_ID = '19EC29L7CgHCk4XD7AZuqbmiz0KSFv-Nl';
 const SHEET_GID = '1981413768';
 const SHEET_CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}`;
 
+export async function loadCatalogProducts() {
+  const response = await fetch(`${SHEET_CSV_URL}&t=${Date.now()}`, {
+    cache: 'no-store',
+    headers: { Accept: 'text/csv,text/plain,*/*' }
+  });
+  if (!response.ok) {
+    throw new Error(`Google Sheet request failed: ${response.status}`);
+  }
+  return parseDistributionProducts(await response.text());
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
@@ -12,16 +23,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const response = await fetch(`${SHEET_CSV_URL}&t=${Date.now()}`, {
-      cache: 'no-store',
-      headers: { Accept: 'text/csv,text/plain,*/*' }
-    });
-
-    if (!response.ok) {
-      throw new Error(`Google Sheet request failed: ${response.status}`);
-    }
-
-    const products = parseDistributionProducts(await response.text());
+    const products = await loadCatalogProducts();
     if (!products.length) {
       throw new Error('Google Sheet returned no products.');
     }

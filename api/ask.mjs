@@ -1,4 +1,5 @@
 import { answerQuestion } from './ask-engine.mjs';
+import { loadCatalogProducts } from './products.mjs';
 import { loadOrders } from './orders.mjs';
 
 function tbilisiDay() {
@@ -28,7 +29,13 @@ export default async function handler(req, res) {
 
   try {
     const stored = await loadOrders();
-    const answer = answerQuestion(stored.orders, question, tbilisiDay());
+    let products = [];
+    try {
+      products = await loadCatalogProducts();
+    } catch (error) {
+      console.error('catalog read failed', error);
+    }
+    const answer = answerQuestion(stored.orders, question, tbilisiDay(), products);
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({ ok: true, answer });
   } catch (error) {

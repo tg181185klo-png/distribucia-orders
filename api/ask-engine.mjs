@@ -228,13 +228,115 @@ function openConsignments(orders, today, onlyOverdue) {
     .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
 }
 
-function formatList(rows, line) {
-  const shown = rows.slice(0, 8).map(line);
-  const extra = rows.length > 8 ? `\nდა კიდევ ${rows.length - 8}.` : '';
+function formatList(rows, line, limit) {
+  const max = limit || rows.length;
+  const shown = rows.slice(0, max).map(line);
+  const extra = rows.length > max ? `\nდა კიდევ ${rows.length - max}.` : '';
   return shown.join('\n') + extra;
 }
 
-export function answerQuestion(orders, question, today) {
+function normCode(value) {
+  return String(value || '').toLowerCase().replace(/\s+/g, '');
+}
+
+function codeNeedles(question) {
+  const found = [];
+  for (const match of String(question || '').matchAll(/\d+(?:\s*\/\s*[0-9a-zა-ჰ]+)+/gi)) {
+    found.push(normCode(match[0]));
+  }
+  return [...new Set(found)];
+}
+
+function phoneNeedle(question) {
+  const digits = String(question || '').replace(/\D/g, '');
+  return digits.length >= 5 ? digits : '';
+}
+
+function customerDirectory(orders) {
+  const map = new Map();
+  active(orders).forEach((sale) => {
+    const name = String(sale.storeName || '').trim() || 'უცნობი';
+    const current = map.get(name) || { name, phones: new Set(), addresses: new Set(), sales: [] };
+    if (sale.storePhone) current.phones.add(String(sale.storePhone).trim());
+    if (sale.storeAddress) current.addresses.add(String(sale.storeAddress).trim());
+    current.sales.push(sale);
+    map.set(name, current);
+  });
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'ka'));
+}
+
+function customerMatches(record, words, digits) {
+  const hay = `${record.name} ${[...record.phones].join(' ')} ${[...record.addresses].join(' ')}`.toLowerCase();
+  const phones = [...record.phones].join('').replace(/\D/g, '');
+  if (digits && phones.includes(digits)) return true;
+  if (!words.length) return false;
+  return words.every((word) => hay.includes(word));
+}
+
+function customerCard(record, showAllOrders) {
+  const sales = record.sales.slice().sort((a, b) => String(b.saleDate).localeCompare(String(a.saleDate)));
+  const total = roundMoney(sales.reduce((sum, sale) => sum + (Number(sale.totalAmount) || 0), 0));
+  const owed = roundMoney(sales.reduce((sum, sale) => sum + openAmount(sale), 0));
+  const phones = [...record.phones].filter(Boolean).join(', ') || 'არ არის';
+  const addresses = [...record.addresses].filter(Boolean).join(', ') || 'არ არის';
+  const limit = showAllOrders ? sales.length : 6;
+  const ordersText = formatList(sales, (sale) => {
+    const items = (sale.items || [])
+      .map((item) => `${item.code || ''} ${item.name || ''} ${item.quantity || 0} ც × ${money(item.unitPrice)}`)
+      .join('; ');
+    const mark = sale.consignment && !sale.consignmentSettled ? `, კონსიგნაცია ${sale.consignmentDue || ''}, დარჩა ${money(openAmount(sale))}` : '';
+    return `${sale.saleDate} — ${money(sale.totalAmount)}${mark}${items ? ` — ${items}` : ''}`;
+  }, limit);
+  return `${record.name}\nტელეფონი: ${phones}\nმისამართი: ${addresses}\nშეკვეთა ${sales.length}, ჯამი ${money(total)}${owed ? `, კონსიგნაციაზე დარჩა ${money(owed)}` : ''}\n${ordersText}`;
+}
+
+function catalogMatches(products, orders, question, words) {
+  const needles = codeNeedles(question);
+  const byCode = new Map();
+  (products || []).forEach((product) => byCode.set(normCode(product.code), product));
+  active(orders).forEach((sale) => {
+    (sale.items || []).forEach((item) => {
+      const key = normCode(item.code);
+      if (!key || byCode.has(key)) return;
+      byCode.set(key, { code: item.code, name: item.name || '', price: Number(item.unitPrice) || 0 });
+    });
+  });
+  return [...byCode.values()].filter((product) => {
+    const code = normCode(product.code);
+    const name = String(product.name || '').toLowerCase();
+    if (needles.some((needle) => code === needle || code.includes(needle) || needle.includes(code))) return true;
+    if (!needles.length && words.length && words.every((word) => name.includes(word) || code.includes(word))) return true;
+    return false;
+  });
+}
+
+function productStats(orders, code, from, to) {
+  let quantity = 0;
+  let total = 0;
+  let last = '';
+  const buyers = new Set();
+  const source = from ? salesIn(orders, from, to) : active(orders);
+  source.forEach((sale) => {
+    (sale.items || []).forEach((item) => {
+      if (normCode(item.code) !== normCode(code)) return;
+      quantity += Number(item.quantity) || 0;
+      total += Number(item.total) || 0;
+      if (sale.saleDate > last) last = sale.saleDate;
+      if (sale.storeName) buyers.add(sale.storeName);
+    });
+  });
+  return { quantity, total: roundMoney(total), last, buyers: buyers.size };
+}
+
+function productCard(product, orders, range) {
+  const stats = productStats(orders, product.code, range?.from, range?.to);
+  const sold = stats.quantity
+    ? `გაყიდული ${stats.quantity} ც, ${money(stats.total)}, ${stats.buyers} მომხმარებელთან, ბოლოს ${stats.last}`
+    : 'ჯერ არ გაყიდულა';
+  return `${product.code} — ${product.name}\nკატალოგის ფასი ${money(product.price)}. ${sold}.`;
+}
+
+export function answerQuestion(orders, question, today, products) {
   const text = String(question || '').trim();
   const lower = text.toLowerCase();
   if (!text) return 'დაწერე კითხვა. მაგალითად: დღეს რამდენი ნავაჭრია?';
@@ -244,8 +346,8 @@ export function answerQuestion(orders, question, today) {
   }
 
   const words = leftoverWords(lower);
-  const productAsked = /პროდუქტ|კოდ/.test(lower) || /\d+\s*\//.test(lower);
-  const customerAsked = /ვინ|მომხმარ|მაღაზ|სახელ/.test(lower) || (!productAsked && words.length > 0 && !/ნავაჭ|ჯამ|თანხ|შეკვეთ|კონსიგნ|ტოპ|ყველაზე|ბოლო/.test(lower));
+  const catalog = Array.isArray(products) ? products : [];
+  const wantsAll = /ყველა|სია|სრული/.test(lower);
 
   if (/კონსიგნ/.test(lower)) {
     const onlyOverdue = /ვადა/.test(lower);
@@ -269,28 +371,39 @@ export function answerQuestion(orders, question, today) {
     return `${range.label}, ყველაზე დიდი ჯამები:\n${rows.map((row) => `${row.name} — ${money(row.total)}, ${row.orders} შეკვეთა`).join('\n')}`;
   }
 
-  if (productAsked) {
-    const range = parseRange(lower, today);
-    const source = range ? salesIn(orders, range.from, range.to) : active(orders);
-    const products = findProducts(source, lower, words);
-    if (!products.length) return 'ასეთი პროდუქტი შეკვეთებში ვერ ვიპოვე.';
-    const label = range ? range.label : 'მთელი პერიოდი';
-    return `${label}:\n${formatList(products, (item) => `${item.code} ${item.name} — ${item.quantity} ც, ${money(item.total)}`)}`;
+  if (wantsAll && /პროდუქტ|კოდ|კატალოგ/.test(lower)) {
+    const rows = catalog.length ? catalog : catalogMatches([], orders, '', []);
+    if (!rows.length) return 'პროდუქტების კატალოგი ცარიელია.';
+    return `კატალოგში ${rows.length} პროდუქტია:\n${formatList(rows, (item) => `${item.code} — ${item.name} — ${money(item.price)}`, rows.length)}`;
   }
 
-  if (words.length) {
-    const names = findCustomers(orders, words);
-    if (names.length) {
-      const range = parseRange(lower, today);
-      const span = range || { from: '2000-01-01', to: '2999-12-31', label: 'მთელი პერიოდი' };
-      const rows = names.map((name) => customerSummary(orders, name, span.from, span.to)).filter((row) => row.orders);
-      if (rows.length) {
-        return `${span.label}:\n${formatList(rows, (row) => `${row.name} — ${row.orders} შეკვეთა, ${money(row.total)}${row.owed ? `, კონსიგნაციაზე დარჩა ${money(row.owed)}` : ''}`)}`;
-      }
-    } else if (/ვინ|მომხმარ|მაღაზ|სახელ/.test(lower)) {
-      return `„${words.join(' ')}“ შეკვეთებში ვერ ვიპოვე.`;
-    }
+  if (wantsAll && /მომხმარ|მაღაზ|სახელ|კლიენტ/.test(lower)) {
+    const rows = customerDirectory(orders);
+    if (!rows.length) return 'მომხმარებელი ბაზაში არ არის.';
+    return `ბაზაში ${rows.length} მომხმარებელია:\n${formatList(rows, (row) => {
+      const phone = [...row.phones][0] || '';
+      const address = [...row.addresses][0] || '';
+      return `${row.name}${phone ? ` — ${phone}` : ''}${address ? ` — ${address}` : ''} — ${row.sales.length} შეკვეთა`;
+    }, rows.length)}`;
   }
+
+  const foundProducts = catalogMatches(catalog, orders, lower, words);
+  const digits = phoneNeedle(text);
+  const foundCustomers = customerDirectory(orders).filter((record) => customerMatches(record, words, digits));
+  const productIntent = /პროდუქტ|კოდ|კატალოგ/.test(lower) || codeNeedles(lower).length > 0;
+  const customerIntent = /ვინ|მომხმარ|მაღაზ|სახელ|კლიენტ|ტელეფონ|მისამართ/.test(lower) || Boolean(digits);
+  const sections = [];
+
+  if (foundProducts.length && (productIntent || !customerIntent)) {
+    const range = parseRange(lower, today);
+    sections.push(formatList(foundProducts, (item) => productCard(item, orders, range), wantsAll ? foundProducts.length : 20));
+  }
+  if (foundCustomers.length && (customerIntent || !productIntent || digits)) {
+    sections.push(formatList(foundCustomers, (record) => customerCard(record, wantsAll), wantsAll ? foundCustomers.length : 8));
+  }
+  if (sections.length) return sections.join('\n\n');
+  if (productIntent) return 'ასეთი კოდი ან დასახელება არც კატალოგშია და არც შეკვეთებში.';
+  if (customerIntent) return 'ასეთი მომხმარებელი, ტელეფონი ან მისამართი ბაზაში ვერ ვიპოვე.';
 
   if (/ბოლო/.test(lower)) {
     const latest = active(orders).slice().sort((a, b) => String(b.saleDate).localeCompare(String(a.saleDate)))[0];
